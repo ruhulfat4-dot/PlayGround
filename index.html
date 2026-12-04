@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+  <title>NEON RUNNER</title>
+  <style>
+    *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#090d1c;font-family:Arial,sans-serif;color:#fff;user-select:none}
+    canvas{width:100vw;height:100vh;display:block;touch-action:none}
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,DPR;function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const world={w:2600,h:1000};let state='menu',score=0,coins=0,shake=0,particles=[],checkpoint={x:120,y:670};const keys={};let touchLeft=false,touchRight=false,touchJump=false;
+const player={x:120,y:670,w:34,h:46,vx:0,vy:0,ground:false,face:1,trail:[]};
+const platforms=[{x:0,y:760,w:420,h:240},{x:510,y:760,w:380,h:240},{x:990,y:760,w:330,h:240},{x:1410,y:760,w:280,h:240},{x:1770,y:760,w:830,h:240},{x:350,y:610,w:150,h:24},{x:760,y:600,w:150,h:24},{x:1130,y:560,w:170,h:24},{x:1360,y:460,w:140,h:24},{x:1600,y:620,w:130,h:24}];
+const coinData=[{x:390,y:560},{x:440,y:560},{x:820,y:550},{x:870,y:550},{x:1170,y:510},{x:1220,y:510},{x:1400,y:410},{x:1450,y:410},{x:1640,y:570},{x:1840,y:700},{x:1900,y:700},{x:2100,y:700},{x:2240,y:700}];
+let coinsList=coinData.map(c=>({...c,taken:false,s:Math.random()*6}));
+const enemies=[{x:580,y:720,w:38,h:40,min:530,max:860,dir:1,speed:1.5},{x:1010,y:720,w:38,h:40,min:1000,max:1280,dir:-1,speed:1.8},{x:1830,y:720,w:38,h:40,min:1800,max:2340,dir:1,speed:2}];
+const cam={x:0,y:0};
+function reset(){score=0;coins=0;particles=[];checkpoint={x:120,y:670};Object.assign(player,{x:120,y:670,vx:0,vy:0,ground:false,face:1,trail:[]});coinsList=coinData.map(c=>({...c,taken:false,s:Math.random()*6}))}
+function rectHit(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+function burst(x,y,color,n=10){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-0.5)*7,vy:(Math.random()-.7)*7,a:1,c:color,s:2+Math.random()*4})}
+function start(){reset();state='playing'}
+function die(){burst(player.x+17,player.y+23,'#ff477e',18);shake=12;Object.assign(player,{x:checkpoint.x,y:checkpoint.y,vx:0,vy:0})}
+function update(){
+ if(state!=='playing')return;
+ const left=keys.ArrowLeft||keys.KeyA||touchLeft,right=keys.ArrowRight||keys.KeyD||touchRight;
+ if(left){player.vx-=1;player.face=-1}if(right){player.vx+=1;player.face=1}
+ player.vx*=player.ground?.78:.92;player.vx=Math.max(-8,Math.min(8,player.vx));
+ if((keys.ArrowUp||keys.KeyW||keys.Space||touchJump)&&player.ground){player.vy=-15;player.ground=false;burst(player.x+17,player.y+44,'#7ef9ff',7)}
+ player.vy=Math.min(18,player.vy+.65);player.x+=player.vx;
+ platforms.forEach(p=>{if(rectHit(player,p)){if(player.vx>0)player.x=p.x-player.w;if(player.vx<0)player.x=p.x+p.w}});
+ player.y+=player.vy;player.ground=false;
+ platforms.forEach(p=>{if(rectHit(player,p)){if(player.vy>0){player.y=p.y-player.h;player.vy=0;player.ground=true}else if(player.vy<0){player.y=p.y+p.h;player.vy=0}}});
+ player.x=Math.max(0,Math.min(world.w-player.w,player.x));if(player.y>world.h+100)die();
+ coinsList.forEach(c=>{if(!c.taken){const dx=player.x+17-c.x,dy=player.y+23-c.y;if(dx*dx+dy*dy<38*38){c.taken=true;coins++;score+=100;burst(c.x,c.y,'#ffe66d',12)}}});
+ enemies.forEach(e=>{e.x+=e.speed*e.dir;if(e.x<e.min||e.x>e.max)e.dir*=-1;if(rectHit(player,e))die()});
+ if(player.x>1500)checkpoint={x:1600,y:620};if(player.x>2460){score+=coins*50+500;burst(player.x,player.y,'#baff29',35);state='win'}
+ cam.x+=((player.x-W*.42)-cam.x)*.09;cam.x=Math.max(0,Math.min(world.w-W,cam.x));
+ player.trail.unshift({x:player.x,y:player.y,a:.25});if(player.trail.length>8)player.trail.pop();
+ particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.18;p.a-=.025});particles=particles.filter(p=>p.a>0);shake*=.85;
+}
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function draw(){
+ const grd=ctx.createLinearGradient(0,0,0,H);grd.addColorStop(0,'#101737');grd.addColorStop(.65,'#091127');grd.addColorStop(1,'#050812');ctx.fillStyle=grd;ctx.fillRect(0,0,W,H);ctx.save();ctx.translate(shake?(Math.random()-.5)*shake:0,0);ctx.translate(-cam.x,0);
+ ctx.fillStyle='rgba(110,104,210,.12)';for(let i=0;i<22;i++){const x=i*145+(i%3)*20;ctx.fillRect(x,590-(i%4)*55,90,260-(i%4)*55)}
+ ctx.fillStyle='rgba(130,90,220,.08)';ctx.beginPath();ctx.moveTo(0,650);for(let x=0;x<world.w;x+=90)ctx.lineTo(x,600-Math.sin(x*.009)*45);ctx.lineTo(world.w,1000);ctx.closePath();ctx.fill();
+ platforms.forEach(p=>{ctx.fillStyle='#18264c';ctx.fillRect(p.x,p.y,p.w,p.h);ctx.fillStyle='#5367a8';ctx.fillRect(p.x,p.y,p.w,5);ctx.fillStyle='#9dffce';ctx.fillRect(p.x,p.y,p.w,2);ctx.fillStyle='rgba(82,194,255,.12)';for(let x=p.x+20;x<p.x+p.w;x+=40)ctx.fillRect(x,p.y+12,18,3)});
+ ctx.strokeStyle='rgba(126,249,255,.08)';ctx.lineWidth=1;for(let x=0;x<world.w;x+=80){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,1000);ctx.stroke()}for(let y=0;y<1000;y+=80){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(world.w,y);ctx.stroke()}
+ coinsList.forEach(c=>{if(!c.taken){c.s+=.07;ctx.save();ctx.translate(c.x,c.y);ctx.scale(.5+Math.abs(Math.sin(c.s))*0.5,1);ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.fillStyle='#ffe66d';ctx.fill();ctx.strokeStyle='#fff8be';ctx.lineWidth=3;ctx.stroke();ctx.restore()}});
+ enemies.forEach(e=>{ctx.fillStyle='#ff477e';ctx.shadowColor='#ff477e';ctx.shadowBlur=18;ctx.fillRect(e.x,e.y,e.w,e.h);ctx.shadowBlur=0;ctx.fillStyle='#21091c';ctx.fillRect(e.x+8,e.y+10,7,7);ctx.fillRect(e.x+23,e.y+10,7,7);ctx.fillStyle='#fff';ctx.fillRect(e.x+10,e.y+28,18,4)});
+ ctx.fillStyle='#baff29';ctx.shadowColor='#baff29';ctx.shadowBlur=22;ctx.fillRect(2500,620,12,140);ctx.fillRect(2570,620,12,140);ctx.shadowBlur=0;ctx.fillStyle='rgba(186,255,41,.15)';ctx.fillRect(2512,620,58,140);
+ player.trail.forEach((t,i)=>{ctx.globalAlpha=t.a*(1-i/player.trail.length);ctx.fillStyle='#7ef9ff';ctx.fillRect(t.x,t.y,player.w,player.h)});ctx.globalAlpha=1;
+ ctx.fillStyle='#7ef9ff';ctx.shadowColor='#7ef9ff';ctx.shadowBlur=16;ctx.fillRect(player.x,player.y,player.w,player.h);ctx.shadowBlur=0;ctx.fillStyle='#101737';ctx.fillRect(player.x+(player.face===1?20:7),player.y+10,9,7);ctx.fillStyle='#fff';ctx.fillRect(player.x+(player.face===1?24:9),player.y+11,3,3);ctx.fillStyle='#4dffe1';ctx.fillRect(player.x+(player.face===1?7:20),player.y+35,7,11);ctx.fillRect(player.x+(player.face===1?24:7),player.y+35,7,11);
+ particles.forEach(p=>{ctx.globalAlpha=p.a;ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.s,p.s)});ctx.globalAlpha=1;ctx.restore();
+ ctx.fillStyle='rgba(5,9,26,.8)';roundRect(20,20,220,58,16);ctx.fill();ctx.fillStyle='#ffe66d';ctx.font='700 18px Arial';ctx.fillText('◆ '+coins,42,56);ctx.fillStyle='#fff';ctx.fillText('SCORE '+String(score).padStart(5,'0'),120,56);
+ ctx.fillStyle='rgba(5,9,26,.8)';roundRect(W-140,20,120,58,16);ctx.fill();ctx.fillStyle='#baff29';ctx.textAlign='right';ctx.fillText(Math.min(100,Math.floor(player.x/world.w*100))+'% SECTOR',W-34,56);ctx.textAlign='left';
+ if(W<700){ctx.fillStyle='rgba(9,17,39,.72)';roundRect(18,H-92,128,70,35);ctx.fill();roundRect(W-146,H-92,128,70,35);ctx.fill();ctx.fillStyle='#7ef9ff';ctx.font='900 26px Arial';ctx.textAlign='center';ctx.fillText('‹  ›',82,H-49);ctx.fillText('↑',W-82,H-49);ctx.textAlign='left'}
+ if(state==='menu'||state==='win')drawOverlay();
+}
+function drawOverlay(){ctx.fillStyle='rgba(4,7,20,.72)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#7ef9ff';ctx.shadowColor='#7ef9ff';ctx.shadowBlur=20;ctx.font='900 '+Math.min(64,W*.11)+'px Arial';ctx.fillText(state==='win'?'SECTOR CLEARED':'NEON RUNNER',W/2,H*.34);ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.font='600 16px Arial';ctx.fillText(state==='menu'?'Lari, kumpulkan koin, dan capai portal hijau':'Skor final: '+score,W/2,H*.43);ctx.fillStyle='#baff29';roundRect(W/2-120,H*.52,240,64,32);ctx.fill();ctx.fillStyle='#091127';ctx.font='900 18px Arial';ctx.fillText(state==='menu'?'MULAI':'MAIN LAGI',W/2,H*.52+39);ctx.textAlign='left'}
+addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(state!=='playing'&&(e.code==='Enter'||e.code==='Space'))start()});addEventListener('keyup',e=>keys[e.code]=false);
+canvas.addEventListener('pointerdown',e=>{if(state!=='playing'){const r=canvas.getBoundingRect();const x=e.clientX-r.left,y=e.clientY-r.top;if(x>W/2-120&&x<W/2+120&&y>H*.52&&y<H*.52+64)start();return}const x=e.clientX;if(x<W/2){touchLeft=(x<W/2-90);touchRight=(x>=W/2-90&&x<W/2)}else touchJump=true});
+canvas.addEventListener('pointermove',e=>{if(state==='playing'&&e.clientX<W/2){touchLeft=e.clientX<W/2-90;touchRight=!touchLeft}});canvas.addEventListener('pointerup',()=>{touchLeft=false;touchRight=false;touchJump=false});canvas.addEventListener('pointercancel',()=>{touchLeft=false;touchRight=false;touchJump=false});
+function loop(){update();draw();requestAnimationFrame(loop)}loop();
+</script>
+</body>
+</html>
